@@ -1,0 +1,210 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{mathptmx}
+\renewcommand{\ttdefault}{lmtt}
+\usepackage[a4paper,margin=2.5cm,headheight=16pt]{geometry}
+\usepackage{graphicx,caption,booktabs,tabularx,enumitem}
+\usepackage{tikz,amsmath,xcolor,titlesec}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\definecolor{baslik}{HTML}{17365D}
+\titleformat{\section}{\Large\bfseries\color{baslik}}{\thesection}{.7em}{}
+\titleformat{\subsection}{\large\bfseries\color{baslik}}{\thesubsection}{.7em}{}
+\usepackage{fancyhdr,lastpage,ragged2e,hyperref,float,subcaption,placeins}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage\ / \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\AtBeginDocument{\justifying}
+\hypersetup{colorlinks=true,linkcolor=baslik,urlcolor=baslik,citecolor=baslik}
+\newcommand{\raporbasligi}{Priority-Based Interrupt Management for an Electric Vehicle}
+
+% Compact spacing without changing font size or page margins.
+\titlespacing*{\section}{0pt}{11pt plus 2pt minus 1pt}{5pt}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 1pt}{3pt}
+\captionsetup{skip=4pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{7pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{7pt}
+\setlength{\belowdisplayskip}{7pt}
+
+\begin{document}
+\begin{center}
+{\Large\bfseries Istanbul Technical University}\\[4pt]
+{\LARGE\bfseries\color{baslik}\raporbasligi}\\[8pt]
+November 24, 2026
+\end{center}
+\vspace{0.3em}
+
+% Add the PNGs to Images/ using the names below. Placeholders disappear automatically.
+\newcommand{\evidence}[4]{\begin{figure}[H]\centering
+\IfFileExists{Images/#1}{\includegraphics[width=.96\linewidth,height=#2,keepaspectratio]{Images/#1}}{\fbox{\parbox[c][#2][c]{.89\linewidth}{\centering\small\color{baslik}#3}}}
+\caption{#4}\end{figure}}
+
+\section{Abstract}
+This study implements an electric-vehicle interrupt manager that reports 18 event sources through the 16 external interrupt inputs of the $\mu$Bee processor. Fifteen events use dedicated inputs. A custom Verilog peripheral records three informational events and asserts one shared interrupt. The processor identifies the shared events through AXI4-Lite and reports each source through its native UART. In full-system simulation, all 18 sources produced their assigned codes individually and in the expected order when asserted together.
+
+\section{Objective and Requirements}
+The design must preserve the identity of simultaneous events, give urgent sources precedence, and operate with the existing $\mu$Bee RTL. The selected events cover three classes: safety-critical faults, conditions associated with injury risk, and informational notifications. A testbench supplies the sensor signals. The observable response for each serviced event is a one-character UART code.
+
+\section{Method and System Design}
+The existing platform-level interrupt controller (PLIC) arbitrates between 16 source IDs. Keeping the first 15 events on dedicated inputs allows their IDs to identify them immediately. Only a claim for ID 16 requires an additional peripheral read. Figure~\ref{fig:path} shows how the CPU receives the shared request and retrieves its source information.
+\begin{figure}[H]\centering
+\begin{tikzpicture}[>=Latex,b/.style={draw=baslik,rounded corners=2pt,align=center,text width=26mm,minimum height=8mm,font=\small},a/.style={->,thick}]
+\node[b] (direct) at (0,0) {Events A--O};
+\node[b] (shared) at (0,-1.5) {Events P--R};
+\node[b] (p) at (4.1,0) {PLIC};
+\node[b] (s) at (4.1,-1.5) {Shared pending bits};
+\node[b] (cpu) at (8.5,0) {$\mu$Bee CPU};
+\node[b] (uart) at (12,0) {Native UART};
+\draw[a] (direct)--node[above,font=\scriptsize]{IDs 1--15}(p);
+\draw[a] (shared)--node[above,font=\scriptsize]{3 inputs}(s);
+\draw[a] (s)--node[right,font=\scriptsize]{ID 16}(p);
+\draw[a] (p)--node[above,font=\scriptsize]{interrupt}(cpu);
+\draw[a] (cpu)--(uart);
+\draw[<->,thick] (s.east)-|node[pos=.32,below,font=\scriptsize]{AXI4-Lite via SmartConnect}(cpu.south);
+\end{tikzpicture}
+\caption{Dedicated and shared interrupt paths. The CPU reads and acknowledges shared events over the bus.}\label{fig:path}
+\end{figure}
+
+\subsection{Source Assignment and Priority}
+Table~\ref{tab:codes} lists each event's UART code, PLIC assignment and priority. Higher priority values indicate greater urgency.
+
+\begin{table}[H]\centering\caption{Vehicle event sources, PLIC assignments and UART codes.}\label{tab:codes}
+\begin{tabularx}{\linewidth}{@{}cXlcc@{}}\toprule
+Code & Event & Class & Priority & PLIC ID \\ \midrule
+A & Brake pressure loss & Critical & 3 & 1 \\
+B & Severe collision & Critical & 3 & 2 \\
+C & Rapid battery temperature rise & Critical & 3 & 3 \\
+D & High-voltage isolation fault & Critical & 3 & 4 \\
+E & Unintended drive torque & Critical & 3 & 5 \\
+F & Rapid tire pressure loss & Critical & 3 & 6 \\ \midrule
+G & Door unlatched while moving & Injury risk & 2 & 7 \\
+H & Pedestrian detected while reversing & Injury risk & 2 & 8 \\
+I & Drive requested while plugged in & Injury risk & 2 & 9 \\
+J & Window pinch & Injury risk & 2 & 10 \\
+K & Tailgate obstruction & Injury risk & 2 & 11 \\
+L & Seat movement obstruction & Injury risk & 2 & 12 \\
+M & Seat heater overtemperature & Injury risk & 2 & 13 \\
+N & Charge plug overtemperature & Injury risk & 2 & 14 \\
+O & Charge plug release & Injury risk & 2 & 15 \\ \midrule
+P & Charge target reached & Information & 1 & 16, bit 0 \\
+Q & Cabin temperature target reached & Information & 1 & 16, bit 1 \\
+R & Display entered night mode & Information & 1 & 16, bit 2 \\ \bottomrule
+\end{tabularx}\end{table}
+
+The critical group includes faults affecting braking, propulsion and the high-voltage system, so several urgent events can compete at the same priority. For example, if brake pressure loss (A) and a severe collision (B) occur together, both have priority 3. The PLIC reports A first because ID 1 precedes ID 2, giving simultaneous critical events a deterministic reporting order.
+
+\begin{figure}[!htb]
+    \centering
+    \includegraphics[width= 0.92\linewidth]{Images/block_design.png}
+    \caption{Vivado integration of the shared peripheral with the $\mu$Bee processor.}
+    \label{fig:block_design}
+\end{figure}
+
+\subsection{Shared Interrupt Peripheral}
+The three input bits are sampled on the peripheral clock. An asserted input sets its own pending bit. Once the pulse ends, the bit remains set until the software acknowledges it. The shared request remains high while any bit is pending:
+\[
+p_{\rm next}=(p\mathbin{\&}\mathord{\sim}a)\mathbin{|}e,
+\qquad \mathrm{IRQ}=p_0\lor p_1\lor p_2,
+\]
+where $p$, $a$ and $e$ denote the pending, acknowledge and event bit vectors. An event sampled on the same clock edge as a clear of its bit remains pending. A synchronous reset clears all three bits.
+
+\subsection{Memory-Mapped Interface}
+The CPU uses ordinary loads and stores to access the registers in Table~\ref{tab:map}. A read of PENDING leaves the recorded bits intact. Writing a one to a bit in ACK clears only that position. The AXI4-Lite interface accepts write address and data independently and applies the mask once both have arrived and the low byte is enabled.
+\begin{table}[H]\centering\caption{Memory-mapped registers used during interrupt service.}\label{tab:map}
+\begin{tabularx}{\linewidth}{@{}lllX@{}}\toprule
+Address & Register & Access used & Function \\ \midrule
+\texttt{0x40001304} & PLIC CLAIM & Read & Obtain the next eligible ID. \\
+\texttt{0x40001308} & PLIC COMPLETE & Write & Mark the claimed ID as serviced. \\
+\texttt{0x60001000} & Shared PENDING & Read & Return the three pending bits. \\
+\texttt{0x60001004} & Shared ACK & Write & Clear the bits selected by software. \\
+\texttt{0x40004004} & UART STATUS & Read & Check transmit FIFO space. \\
+\texttt{0x40004000} & UART DATA & Write & Queue one ASCII character. \\ \bottomrule
+\end{tabularx}\end{table}
+
+\subsection{Firmware and Interrupt Service}
+At startup, the assembly program in instruction memory installs the trap handler, configures the native UART and programs the PLIC. IDs 1--15 respond to rising edges. ID 16 responds to an active-high level so that the shared request persists while a pending bit is set. With the threshold at zero and all 16 IDs enabled, the CPU enables machine external interrupts and enters its idle loop.
+
+When the CPU takes an external interrupt, it saves the return address in \texttt{mepc} and enters the handler. Hardware copies the previous global interrupt enable (\texttt{MIE}) to \texttt{MPIE} and clears \texttt{MIE} on entry. Sources can still become pending while the handler runs.
+\begin{enumerate}[leftmargin=*,nosep]
+\item Read CLAIM. The highest eligible priority wins. Among equal priorities, the smaller ID is serviced first. A zero claim ends the loop.
+\item For IDs 1--15, add 64 to the ID to obtain ASCII A--O. Wait for space in the UART transmit FIFO and enqueue the character.
+\item For ID 16, read PENDING into a CPU register and write the same three-bit value to ACK. Scan the saved bits from 0 to 2 and enqueue P, Q or R for each set bit.
+\item Write the serviced ID to COMPLETE and claim again. Once no eligible ID remains, \texttt{mret} restores the prior interrupt-enable state and resumes the interrupted code.
+\end{enumerate}
+\medskip
+\noindent\textbf{Example: Servicing P and R}
+\par\smallskip
+\noindent
+When P and R arrive together, the CPU reads the binary value
+\texttt{101} from \texttt{PENDING} and saves it in a CPU register. It writes the same value to \texttt{ACK} to clear bits 0 and 2 in hardware. The handler then scans the saved bits in order and queues P, skips Q, and queues R.
+
+If the higher-priority event A arrives during the scan, it remains
+pending in the PLIC. After queuing R, the handler completes the
+shared interrupt and asks the PLIC for the next source. The PLIC
+selects A ahead of any lower-priority requests.
+
+\clearpage
+\section{Simulation and Findings}
+The Vivado testbench drives the design's 18 external sensor inputs and monitors the serial TX pin. After reset and a boot interval, it loads an expected sequence and pulses the selected inputs together. Its UART receiver checks the start bit, samples eight data bits, checks the stop bit, and compares each byte with the next expected character. A missing character eventually triggers the simulation timeout. An extra character during the observation interval also causes a failure.
+
+\begin{table}[H]\centering\caption{Full-system simulation results. Each observed sequence matched the expected output.}\label{tab:tests}
+\begin{tabularx}{\linewidth}{@{}Xll@{}}\toprule
+Input stimulus & Observed UART output & Result \\ \midrule
+Each source separately, in 18 trials & A through R, one per trial & PASS \\
+P and R together & \texttt{PR} & PASS \\
+P, Q and R together & \texttt{PQR} & PASS \\
+A, J, P, Q and R together & \texttt{AJPQR} & PASS \\
+All 18 together & \texttt{ABCDEFGHIJKLMNOPQR} & PASS \\ \bottomrule
+\end{tabularx}\end{table}
+The shared-input tests produced PR and PQR, confirming that the handler reports each set bit. The mixed-priority test produced AJPQR, and the all-source test confirmed the expected order, including between sources of equal priority. In the vehicle configuration, higher-priority sources also have lower PLIC IDs. The observed sequences therefore confirm the expected service order for this configuration, but do not independently distinguish programmable priority arbitration from fixed ascending-ID arbitration.
+
+\begin{figure}[H]
+    \centering
+    \makebox[\textwidth][c]{%
+        \includegraphics[width=\dimexpr\textwidth+10mm\relax]{Images/shared_pr_wave.png}%
+    }
+    \caption{Interrupt inputs, shared IRQ signals, and UART output across all simulation tests.}
+
+    \par\smallskip
+    \begin{minipage}{0.9\linewidth}
+        \footnotesize
+        \raggedright
+        \textbf{Waveform notes}\par
+        The first 15 events each use a dedicated interrupt input and
+        produce their assigned UART character. On the shared inputs,
+        a short pulse on \texttt{event\_i} sets the corresponding
+        \texttt{pending} bits and raises \texttt{irq\_o}. These bits
+        remain set after the pulse ends. When the firmware acknowledges
+        them, \texttt{ack\_mask} clears the selected bits.
+        The IRQ goes low once all pending bits are clear.
+        The input and acknowledgment pulses appear as thin transitions
+        because they last only tens of nanoseconds on a millisecond time axis.
+    \end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \makebox[\textwidth][c]{%
+        \includegraphics[width=\dimexpr\textwidth+10mm\relax]{Images/pr_waveform.png}%
+    }
+    \caption{Simultaneous P and R events. At the cursor, the input pulse has ended (\texttt{event\_i=000}), but \texttt{pending=101} and \texttt{irq\_o=1}. At the right, \texttt{ack\_mask=101} clears both pending bits on the next rising clock edge and the IRQ falls.}
+\end{figure}
+
+\section{Verification and Evaluation}
+The 18 individual trials establish the source-to-character mapping. The simultaneous trials exercise the path from sensor inputs through arbitration and firmware to the serial output. Across the five test groups, the monitor accepted 46 expected characters.
+
+\paragraph{Use of existing resources.}
+The design keeps 15 dedicated PLIC inputs and adds one three-bit pending register for the remaining events. Grouping sources of the same priority leaves critical sources individually selectable by the PLIC. It also confines the additional AXI4-Lite read and acknowledge write to the informational group. SmartConnect provides the CPU access path to this peripheral, while the existing UART provides the reporting channel.
+
+\paragraph{Limits of event capture.}
+A set pending bit records that its event occurred at least once. Two pulses on the same shared input before acknowledgement can merge into one report. A similar limit applies to the dedicated edge-triggered inputs. If a second rising edge arrives on the same source while its first request is pending or in service, the PLIC does not queue that edge as a separate occurrence. The test that asserts all 18 sources checks simultaneous distinct events. It does not measure repeated-pulse capacity or worst-case interrupt response time. Similarly, the firmware can wait for UART FIFO space inside the handler, so an urgent event arriving during a shared scan may wait for the next claim.
+
+\section{Conclusion}
+The interrupt manager supports 18 vehicle events using the 16 external interrupt inputs of the $\mu$Bee processor. Fifteen events each use a dedicated input. The remaining three informational events share the 16th input, with one pending bit per event in the custom peripheral. This design keeps higher-priority events individually selectable by the PLIC and lets the firmware identify all three shared events even when they occur together. The Vivado simulation confirmed that the system reported the expected UART codes in the correct order for all tested scenarios.
+\end{document}
+
+
